@@ -1,0 +1,29 @@
+## Local AI / agent artifacts
+.serena/
+docs/superpowers/
+AI_GUIDE.md
+CURRENT_TASK.md
+DECISIONS.md
+handoff/
+
+## Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+## Python build and env outputs
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+
+## Coverage outputs
+.coverage
+.coverage.*
+htmlcov/
+
+## OS/editor noise
+.DS_Store

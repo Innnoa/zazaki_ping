@@ -187,6 +187,23 @@ Show CLI help:
 PYTHONPATH=src python3 -m zazaki_ping --help
 ```
 
+## Git Hygiene
+
+The repository-level `.gitignore` intentionally keeps local-only files out of git status and remote pushes.
+
+Ignored by default:
+
+- AI / agent local state such as `.serena/`, `AI_GUIDE.md`, `CURRENT_TASK.md`, `DECISIONS.md`, and `handoff/`
+- AI planning and design scratch files under `docs/superpowers/`
+- Python caches such as `__pycache__/`, `.pytest_cache/`, `.mypy_cache/`, and `.ruff_cache/`
+- local virtual environments, build outputs, and coverage reports
+
+If you want a clean working tree before committing, remove generated caches and then verify with:
+
+```bash
+git status --short --ignored
+```
+
 ## Current Scope
 
 This project currently focuses on a small, working core.
