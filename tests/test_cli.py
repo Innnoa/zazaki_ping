@@ -149,9 +149,9 @@ def test_run_json_outputs_json_lines_and_summary_unchanged(capsys):
     out_lines = capsys.readouterr().out.strip().splitlines()
     assert exit_code == 1
     assert out_lines == [
-        '{"seq": 1, "latency_ms": 12.5, "status_code": 200, "error": null, "content_type": "text/plain", "host": "127.0.0.1", "event_time": 1713700801.0, "ip_address": "127.0.0.1"}',
-        '{"seq": 2, "latency_ms": 0.0, "status_code": null, "error": "TimeoutError", "content_type": null, "host": "127.0.0.1", "event_time": 1713700802.0, "ip_address": "127.0.0.1"}',
-        "2 probes, 1 ok, 1 errors",
+        '{"seq": 1, "latency_ms": 12.5, "status_code": 200, "error": null, "host": "127.0.0.1", "event_time": 1713700801.0, "ip_address": "127.0.0.1"}',
+        '{"seq": 2, "latency_ms": 0.0, "status_code": null, "error": "TimeoutError", "host": "127.0.0.1", "event_time": 1713700802.0, "ip_address": "127.0.0.1"}',
+            "2 probes, 1 ok, 1 errors, loss 50.0%",
         "Latency (ms): min 12.500 mean 12.500 max 12.500",
     ]
 
@@ -175,7 +175,6 @@ def test_json_output_uses_shared_fields():
         "latency_ms": 12.5,
         "status_code": 200,
         "error": None,
-        "content_type": "text/plain",
         "host": "example.com",
         "event_time": 1713700801.0,
         "ip_address": "203.0.113.10",
@@ -193,12 +192,12 @@ def test_build_parser_accepts_tui_output():
     assert args.refresh_rate == 8.0
 
 
-def test_build_parser_defaults_to_tui_output():
+def test_build_parser_defaults_to_live_output():
     parser = cli.build_parser()
 
     args = parser.parse_args(["http://127.0.0.1"])
 
-    assert args.output == "tui"
+    assert args.output == "live"
 
 
 def test_build_parser_accepts_live_output():
@@ -265,7 +264,7 @@ def test_main_builds_tui_config(monkeypatch):
     assert captured["cfg"].refresh_rate == 5.0
 
 
-def test_main_tui_mode_uses_default_count_of_four(monkeypatch):
+def test_main_tui_mode_defaults_to_unlimited_count(monkeypatch):
     captured = {}
 
     def fake_run(cfg, probe_stream_fn=None):
@@ -278,10 +277,10 @@ def test_main_tui_mode_uses_default_count_of_four(monkeypatch):
 
     assert exit_code == 0
     assert captured["cfg"].output == "tui"
-    assert captured["cfg"].count == 4
+    assert captured["cfg"].count is None
 
 
-def test_main_defaults_to_tui_mode(monkeypatch):
+def test_main_defaults_to_live_mode(monkeypatch):
     captured = {}
 
     def fake_run(cfg, probe_stream_fn=None):
@@ -293,7 +292,7 @@ def test_main_defaults_to_tui_mode(monkeypatch):
     exit_code = cli.main(["https://example.com"])
 
     assert exit_code == 0
-    assert captured["cfg"].output == "tui"
+    assert captured["cfg"].output == "live"
 
 
 def test_main_builds_live_config(monkeypatch):
@@ -316,7 +315,7 @@ def test_main_builds_live_config(monkeypatch):
     assert captured["probe_stream_fn"] is None
 
 
-def test_main_live_mode_uses_default_count_of_four(monkeypatch):
+def test_main_live_mode_defaults_to_unlimited_count(monkeypatch):
     captured = {}
 
     def fake_run(cfg, probe_stream_fn=None):
@@ -329,7 +328,7 @@ def test_main_live_mode_uses_default_count_of_four(monkeypatch):
 
     assert exit_code == 0
     assert captured["cfg"].output == "live"
-    assert captured["cfg"].count == 4
+    assert captured["cfg"].count is None
 
 
 def test_run_live_does_not_swallow_unrelated_not_implemented_error(monkeypatch):
@@ -429,3 +428,23 @@ def test_config_rejects_invalid_numeric_values():
     for kwargs in invalid_config_kwargs:
         with pytest.raises(ValueError):
             Config(url="http://127.0.0.1", **kwargs)
+
+
+def test_config_normalizes_url_without_scheme():
+    cfg = Config(url="bing.com")
+    assert cfg.url == "https://bing.com"
+
+
+def test_config_preserves_explicit_https_url():
+    cfg = Config(url="https://example.com")
+    assert cfg.url == "https://example.com"
+
+
+def test_config_preserves_explicit_http_url():
+    cfg = Config(url="http://127.0.0.1")
+    assert cfg.url == "http://127.0.0.1"
+
+
+def test_config_preserves_tcp_scheme():
+    cfg = Config(url="tcp://127.0.0.1:80")
+    assert cfg.url == "tcp://127.0.0.1:80"

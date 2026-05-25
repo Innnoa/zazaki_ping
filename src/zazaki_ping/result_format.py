@@ -11,7 +11,6 @@ def result_core_fields(result: ProbeResult) -> dict[str, object]:
         "latency_ms": result.latency_ms,
         "status_code": result.status_code,
         "error": result.error,
-        "content_type": result.content_type,
         "host": result.host,
         "event_time": result.event_time,
         "ip_address": result.ip_address,

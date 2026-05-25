@@ -4,54 +4,49 @@ A minimal `ping`-like application for `HTTP/HTTPS/TCP` targets.
 
 ## Features
 
-- `plain` output for simple terminal logs
-- `json` output for scripts and machine parsing
-- `live` output for an in-place streaming dashboard
-- `tui` output for a live full-screen terminal dashboard
-- warning / critical latency thresholds with exit codes
-- finite runs from the CLI
+- `live` output — default in-place streaming dashboard
+- `tui` output — full-screen terminal dashboard with latency chart, event table, summary
+- `plain` output — compact one-line-per-probe log with final statistics
+- `json` output — machine-readable JSON lines
+- Latency chart with left-side axis (`max`/`mid`/`min`) and gradient bars
+- Recent Events table with PEAK / JUMP / LOW markers
+- Loss rate and percentile statistics (p50 / p95 / p99)
+- URL normalization — `bing.com` automatically becomes `https://bing.com`
+- Warning / critical latency thresholds with exit codes
+- Unlimited probing by default (stop with `Ctrl+C`)
 
 ## Requirements
 
 - Python `3.11+`
+- `python-setuptools` (Arch: `sudo pacman -S python-setuptools`)
 
 ## Install
 
-From the project root:
-
 ```bash
-python3 -m pip install -e .
+./install.sh
 ```
 
-This installs the CLI command:
+Afterwards:
 
 ```bash
 zazaki_ping --help
 ```
 
-If you want the command available outside the repo on your machine, install it into a virtual environment and add that environment to your shell workflow, or install it with your preferred user-level Python tool.
-
-If you do not want to install it yet, you can run it directly with:
-
-```bash
-PYTHONPATH=src python3 -m zazaki_ping --help
-```
-
 ## Quick Start
 
-Launch the default TUI dashboard for an HTTP target:
+Default live dashboard:
 
 ```bash
-zazaki_ping https://example.com
+zazaki_ping bing.com
 ```
 
-Explicit plain output:
+Plain mode with fixed count:
 
 ```bash
-zazaki_ping --output plain https://example.com
+zazaki_ping --output plain --count 10 bing.com
 ```
 
-Probe a TCP target:
+TCP target:
 
 ```bash
 zazaki_ping tcp://example.com:80
@@ -59,138 +54,61 @@ zazaki_ping tcp://example.com:80
 
 ## Output Modes
 
-### Plain
+### Live (default)
 
-Human-readable one-line-per-probe output:
-
-```bash
-PYTHONPATH=src python3 -m zazaki_ping --output plain --count 5 https://example.com
-```
-
-Plain mode shows a compact line per probe and a final summary.
-
-If you do not pass `--output`, the CLI now defaults to `tui`.
-
-### JSON
-
-Machine-readable JSON lines plus final summary:
+In-place streaming dashboard without full-screen takeover:
 
 ```bash
-PYTHONPATH=src python3 -m zazaki_ping --output json --count 3 https://example.com
+zazaki_ping bing.com
+zazaki_ping --output live --count 5 bing.com
 ```
 
-Example JSON line:
-
-```json
-{"seq": 1, "latency_ms": 12.5, "status_code": 200, "error": null, "content_type": "text/plain", "host": "example.com", "event_time": 1713700801.0, "ip_address": "203.0.113.10"}
-```
-
-JSON output includes the core probe metadata used by the CLI and TUI layers.
-
-### Live
-
-Streaming terminal dashboard without switching into a full-screen TUI:
-
-```bash
-PYTHONPATH=src python3 -m zazaki_ping --output live https://example.com
-```
-
-The CLI sends `4` probes by default unless you override `--count`.
-
-For a short live run:
-
-```bash
-PYTHONPATH=src python3 -m zazaki_ping --output live --count 5 https://example.com
-```
-
-Use `live` when you want an in-place updating summary, chart, and recent events block while keeping the terminal in normal scrollback mode.
+The dashboard shows a latency chart, a Recent Events table, and a Summary panel with loss rate and percentiles. Stop with `Ctrl+C`.
 
 ### TUI
 
-Live full-screen dashboard with:
-
-- top latency chart
-- recent events panel
-- summary footer
-- `Catppuccin Mocha` colors
+Full-screen dashboard (`screen=True`):
 
 ```bash
-PYTHONPATH=src python3 -m zazaki_ping --output tui https://example.com
+zazaki_ping --output tui bing.com
 ```
 
-The CLI sends `4` probes by default unless you override `--count`.
+Same panels as live mode, but takes over the terminal. Exiting restores the original terminal content.
 
-For a short demo run:
+### Plain
+
+One line per probe with final statistics:
 
 ```bash
-PYTHONPATH=src python3 -m zazaki_ping --output tui --count 5 https://example.com
+zazaki_ping --output plain --count 10 bing.com
 ```
 
-For a longer interactive session, increase `--count`; you can still stop early with `Ctrl+C`.
+Final output includes loss rate and p50/p95/p99 when enough probes have succeeded.
+
+### JSON
+
+Machine-readable output:
+
+```bash
+zazaki_ping --output json --count 3 bing.com
+```
 
 ## Common Options
 
-- `--count <n>`
-  Number of probes to send. Must be `> 0`.
-
-- `--interval <seconds>`
-  Delay between probes. Must be `> 0`.
-
-- `--timeout <seconds>`
-  Per-request timeout. Must be `> 0`.
-
-- `--method <HTTP_METHOD>`
-  HTTP method used for HTTP/HTTPS probes. Default: `HEAD`.
-
-- `--output plain|json|live|tui`
-  Select output mode.
-
-- `--warn-threshold <ms>`
-  Warning latency threshold in milliseconds.
-
-- `--crit-threshold <ms>`
-  Critical latency threshold in milliseconds.
-  If both thresholds are set, `crit-threshold` must be `>= warn-threshold`.
-
-- `--refresh-rate <hz>`
-  Refresh rate for `tui` and `live` modes.
+- `--count <n>` — Number of probes (unlimited if omitted)
+- `--interval <seconds>` — Delay between probes (default: `1.0`)
+- `--timeout <seconds>` — Per-request timeout (default: `5.0`)
+- `--method <HTTP_METHOD>` — HTTP method (default: `HEAD`)
+- `--output plain|json|live|tui` — Output mode (default: `live`)
+- `--warn-threshold <ms>` — Warning latency threshold
+- `--crit-threshold <ms>` — Critical latency threshold
+- `--refresh-rate <hz>` — Refresh rate for live/tui modes (default: `4.0`)
 
 ## Exit Codes
 
-- `0`
-  No threshold violations and no probe errors.
-
-- `1`
-  At least one warning threshold violation or probe error.
-
-- `2`
-  At least one critical threshold violation.
-
-Examples:
-
-```bash
-PYTHONPATH=src python3 -m zazaki_ping --count 1 --warn-threshold 1 https://example.com
-echo $?
-```
-
-```bash
-PYTHONPATH=src python3 -m zazaki_ping --count 1 --crit-threshold 1 https://example.com
-echo $?
-```
-
-## Development
-
-Run the test suite:
-
-```bash
-pytest -q
-```
-
-Show CLI help:
-
-```bash
-PYTHONPATH=src python3 -m zazaki_ping --help
-```
+- `0` — No threshold violations and no probe errors
+- `1` — Warning threshold violation or probe error
+- `2` — Critical threshold violation
 
 ## Git Hygiene
 
@@ -211,18 +129,4 @@ git status --short --ignored
 
 ## Current Scope
 
-This project currently focuses on a small, working core.
-
-Implemented:
-
-- HTTP / HTTPS probing
-- TCP connect probing
-- plain / json / live / tui outputs
-- threshold-based exit codes
-- adaptive TUI layout for common terminal sizes
-
-Not implemented yet:
-
-- DNS / connect / TLS / TTFB phase breakdown
-- advanced TUI interaction such as pause, filtering, or paging
-- multiple themes or theme switching
+The core workflow probes HTTP, HTTPS, and TCP targets on a fixed interval using plain sockets or Python's `urllib`. The CLI emits results in the selected output mode and returns appropriate exit codes for scripting.

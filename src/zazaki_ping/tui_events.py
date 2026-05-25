@@ -192,75 +192,9 @@ def render_events_panel(cfg: Config, state, height: int, width: int = 80, classi
     table.add_column("Latency", justify="right", width=10, no_wrap=True)
     table.add_column("Mark", width=14, overflow="ellipsis", no_wrap=True)
 
-    # Table mode needs 6 total rows for outer border, header, divider, and table footer.
     row_budget = max(1, height - 6)
     visible_events = recent_events[-row_budget:]
     for index, result in enumerate(visible_events):
         table.add_row(*event_table_cells(result, visible_events, index, cfg))
-
-    return Panel(table, title="Recent Events", border_style=CATPPUCCIN_MOCHA["blue"])
-
-
-def render_live_events(cfg: Config, state, width: int, height: int, classify_result=None, truncate_line=None) -> Panel:
-    classify_result = classify_result or _default_classify_result
-    truncate_line = truncate_line or _default_truncate_line
-    events = list(state.events)
-    if height <= 3:
-        lines: list[Text] = []
-        line_width = max(1, width - 4)
-        visible_events = events[-max(1, height) :]
-        for index, _result in enumerate(visible_events):
-            lines.append(event_compact_text(visible_events, index, cfg, line_width, classify_result, truncate_line))
-        if not lines:
-            lines = [Text("waiting for events", style=CATPPUCCIN_MOCHA["subtext1"])]
-        return Panel(Group(*lines), title="Recent Events", border_style=CATPPUCCIN_MOCHA["blue"])
-
-    if not events:
-        lines = [Text("waiting for events", style=CATPPUCCIN_MOCHA["subtext1"])]
-        if height > 1:
-            lines.extend(Text("") for _ in range(height - 1))
-        return Panel(Group(*lines), title="Recent Events", border_style=CATPPUCCIN_MOCHA["blue"])
-
-    if width < 48:
-        table = Table(expand=True)
-        table.add_column("Seq", width=4, no_wrap=True)
-        table.add_column("Time", width=8, no_wrap=True)
-        table.add_column("Status", width=12, overflow="ellipsis", no_wrap=True)
-        table.add_column("Latency", justify="right", width=8, no_wrap=True)
-        table.add_column("Mark", width=5, overflow="ellipsis", no_wrap=True)
-
-        row_budget = max(1, height - 3)
-        visible_events = events[-row_budget:]
-        for index, result in enumerate(visible_events):
-            level = classify_result(result, cfg)
-            style = live_level_style(level)
-            status = result.error or str(result.status_code)
-            latency = "-" if result.error else f"{result.latency_ms:.3f}ms"
-            marker_text = event_marker_text(visible_events, index, cfg)
-            marker_label = marker_text.plain.split()[0] if marker_text.plain else "-"
-            table.add_row(
-                str(result.seq),
-                event_time_text(result.event_time),
-                status,
-                latency,
-                Text(marker_label, style=marker_text.spans[0].style if marker_text.spans else CATPPUCCIN_MOCHA["subtext1"]),
-                style=style,
-            )
-        return Panel(table, title="Recent Events", border_style=CATPPUCCIN_MOCHA["blue"])
-
-    table = Table(expand=True)
-    table.add_column("Seq", width=4, no_wrap=True)
-    table.add_column("Time", width=8, no_wrap=True)
-    table.add_column("Host / IP", overflow="ellipsis", no_wrap=True)
-    table.add_column("Status", width=12, overflow="ellipsis", no_wrap=True)
-    table.add_column("Latency", justify="right", width=10, no_wrap=True)
-    table.add_column("Mark", width=14, overflow="ellipsis", no_wrap=True)
-
-    row_budget = max(1, height - 3)
-    visible_events = events[-row_budget:]
-    for index, result in enumerate(visible_events):
-        level = classify_result(result, cfg)
-        style = live_level_style(level)
-        table.add_row(*event_table_cells(result, visible_events, index, cfg), style=style)
 
     return Panel(table, title="Recent Events", border_style=CATPPUCCIN_MOCHA["blue"])

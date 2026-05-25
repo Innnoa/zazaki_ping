@@ -2,6 +2,12 @@ from dataclasses import dataclass
 import math
 
 
+def _normalize_url(url: str) -> str:
+    if "://" in url:
+        return url
+    return f"https://{url}"
+
+
 @dataclass(slots=True)
 class Config:
     url: str
@@ -9,12 +15,14 @@ class Config:
     count: int | None = None
     timeout: float = 5.0
     method: str = "HEAD"
-    output: str = "tui"
+    output: str = "live"
     warn_threshold: float | None = None
     crit_threshold: float | None = None
     refresh_rate: float = 4.0
 
     def __post_init__(self) -> None:
+        self.url = _normalize_url(self.url)
+
         if self.count is not None and self.count <= 0:
             raise ValueError("count must be > 0")
 
