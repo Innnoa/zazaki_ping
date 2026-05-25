@@ -9,7 +9,7 @@ class Config:
     count: int | None = None
     timeout: float = 5.0
     method: str = "HEAD"
-    output: str = "plain"
+    output: str = "tui"
     warn_threshold: float | None = None
     crit_threshold: float | None = None
     refresh_rate: float = 4.0

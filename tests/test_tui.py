@@ -1,4 +1,5 @@
 import time
+from typing import cast
 
 import pytest
 from rich.console import Console
@@ -50,6 +51,12 @@ def recent_events_section(text: str) -> str:
 
 def live_chart_section(text: str) -> str:
     start = text.index("Live Chart")
+    end = text.index("Recent Events") if "Recent Events" in text else len(text)
+    return text[start:end]
+
+
+def latency_chart_section(text: str) -> str:
+    start = text.index("Latency Chart")
     end = text.index("Recent Events") if "Recent Events" in text else len(text)
     return text[start:end]
 
@@ -203,7 +210,23 @@ def test_build_layout_keeps_multiple_event_rows_visible_on_24_line_terminal():
     console.print(layout)
     text = console.export_text()
 
-    assert len(visible_event_lines(text)) >= 3
+    assert len(visible_event_lines(text)) == 7
+
+
+def test_build_layout_height_24_keeps_latency_chart_to_five_plot_rows():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=20, max_events=20)
+
+    for seq in range(1, 10):
+        state.add_result(ProbeResult(seq, float(seq), 200, None, "text/plain", "host"))
+
+    layout = build_layout(cfg, state, width=80, height=24)
+
+    console = Console(record=True, width=80, height=24)
+    console.print(layout)
+    chart = latency_chart_section(console.export_text())
+
+    assert non_empty_line_count(chart) <= 10
 
 
 def test_build_layout_height_18_keeps_summary_latency_and_threshold_info_visible():
@@ -226,6 +249,101 @@ def test_build_layout_height_18_keeps_summary_latency_and_threshold_info_visible
 
     assert "min 10.000  mean 20.000  max 30.000" in text
     assert "warnings 2  critical 1" in text
+
+
+def test_build_layout_height_18_keeps_more_recent_event_rows_visible():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=20, max_events=20)
+
+    for seq in range(1, 12):
+        state.add_result(ProbeResult(seq, float(seq), 200, None, "text/plain", f"host-{seq}"))
+
+    layout = build_layout(cfg, state, width=80, height=18)
+
+    console = Console(record=True, width=80, height=18)
+    console.print(layout)
+    text = console.export_text()
+
+    assert len(visible_event_lines(text)) >= 4
+
+
+def test_render_events_panel_height_7_prefers_compact_mode_for_more_rows():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=20, max_events=20)
+
+    for seq in range(1, 8):
+        state.add_result(ProbeResult(seq, float(seq), 200, None, "text/plain", f"host-{seq}"))
+
+    panel = render_events_panel(cfg, state, height=7)
+
+    console = Console(record=True, width=80, height=7)
+    console.print(panel)
+    text = console.export_text()
+
+    assert "Seq" not in text
+    assert len(visible_event_lines(text)) >= 4
+
+
+def test_render_events_panel_medium_width_prefers_compact_mode_over_table():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=20, max_events=20)
+
+    for seq in range(1, 7):
+        state.add_result(ProbeResult(seq, float(seq), 200, None, "text/plain", f"host-{seq}"))
+
+    panel = render_events_panel(cfg, state, height=9, width=68)
+
+    console = Console(record=True, width=68, height=9)
+    console.print(panel)
+    text = console.export_text()
+
+    assert "Seq" not in text
+    assert "host-6" in text
+
+
+def test_render_events_panel_height_13_shows_seven_rows_with_bottom_border():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=20, max_events=20)
+
+    for seq in range(1, 12):
+        state.add_result(ProbeResult(seq, float(seq), 200, None, "text/plain", f"host-{seq}"))
+
+    panel = render_events_panel(cfg, state, height=13, width=120)
+
+    console = Console(record=True, width=120, height=30)
+    console.print(panel)
+    text = console.export_text()
+    lines = text.rstrip("\n").splitlines()
+
+    assert table_row_count(panel) == 7
+    assert len([line for line in lines if "host-" in line]) == 7
+    assert lines[-1].startswith("╰")
+
+
+def test_render_events_panel_narrow_width_uses_shorter_event_lines():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=20, max_events=20)
+    state.add_result(
+        ProbeResult(
+            1,
+            0.0,
+            None,
+            "VeryLongErrorStatusThatKeepsWrappingForever",
+            None,
+            "very-long-hostname.example.internal",
+        )
+    )
+
+    panel = render_events_panel(cfg, state, height=6, width=36)
+
+    console = Console(record=True, width=36, height=6)
+    console.print(panel)
+    text = console.export_text()
+
+    assert "very-long-hostname.example.internal" not in text
+    assert "VeryLongErrorStatusThatKeepsWrappingForever" not in text
+    assert "[1]" in text
+    assert "…" in text
 
 
 def test_build_layout_height_12_keeps_recent_events_useful():
@@ -317,6 +435,64 @@ def test_render_chart_panel_height_changes_rendered_shape():
     assert len(short_text.splitlines()) < len(tall_text.splitlines())
 
 
+def test_render_chart_panel_expands_to_requested_width():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=10, max_events=10)
+    state.add_result(ProbeResult(1, 10.0, 200, None, "text/plain", "host"))
+
+    panel = render_chart_panel(cfg, state, width=60, height=9)
+
+    assert panel.width == 60
+
+
+def test_render_chart_panel_places_axis_labels_on_left_side():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=10, max_events=10)
+    state.add_result(ProbeResult(1, 300.0, 200, None, "text/plain", "host"))
+    state.add_result(ProbeResult(2, 150.0, 200, None, "text/plain", "host"))
+
+    panel = render_chart_panel(cfg, state, width=60, height=8)
+    rows = list(getattr(panel.renderable, "renderables"))
+
+    assert rows[0].plain.startswith("max 300.0ms |")
+    assert rows[len(rows) // 2].plain.startswith("mid 225.0ms |")
+    assert rows[-1].plain.startswith("min 150.0ms |")
+
+
+def test_render_chart_panel_uses_gradient_styles_for_success_levels():
+    cfg = Config(url="https://example.com", warn_threshold=15.0, crit_threshold=25.0)
+    state = TuiState(max_history=10, max_events=10)
+    state.add_result(ProbeResult(1, 10.0, 200, None, "text/plain", "ok-host"), cfg=cfg)
+    state.add_result(ProbeResult(2, 20.0, 200, None, "text/plain", "warn-host"), cfg=cfg)
+    state.add_result(ProbeResult(3, 30.0, 200, None, "text/plain", "crit-host"), cfg=cfg)
+
+    panel = render_chart_panel(cfg, state, width=60, height=10)
+    plot_rows = list(getattr(panel.renderable, "renderables"))
+    styles = {
+        span.style
+        for row in plot_rows
+        for span in row.spans
+        if span.style in CATPPUCCIN_MOCHA.values()
+    }
+
+    assert CATPPUCCIN_MOCHA["blue"] in styles
+    assert CATPPUCCIN_MOCHA["green"] in styles
+    assert CATPPUCCIN_MOCHA["yellow"] in styles or CATPPUCCIN_MOCHA["mauve"] in styles
+    assert CATPPUCCIN_MOCHA["red"] in styles
+
+
+def test_render_chart_panel_no_longer_uses_top_label_rows():
+    cfg = Config(url="https://example.com")
+    state = TuiState(max_history=10, max_events=10)
+    state.add_result(ProbeResult(1, 10.0, 200, None, "text/plain", "host"))
+    state.add_result(ProbeResult(2, 20.0, 200, None, "text/plain", "host"))
+    state.add_result(ProbeResult(3, 30.0, 200, None, "text/plain", "host"))
+
+    panel = render_chart_panel(cfg, state, width=60, height=9)
+
+    assert len(getattr(panel.renderable, "renderables")) == 7
+
+
 def test_render_events_panel_adapts_to_available_height():
     cfg = Config(url="https://example.com")
     state = TuiState(max_history=20, max_events=20)
@@ -325,11 +501,11 @@ def test_render_events_panel_adapts_to_available_height():
         state.add_result(ProbeResult(seq, float(seq), 200, None, "text/plain", "host"))
 
     tall_panel = render_events_panel(cfg, state, height=20)
-    short_panel = render_events_panel(cfg, state, height=8)
+    short_panel = render_events_panel(cfg, state, height=13)
 
-    assert table_row_count(tall_panel) == 15
+    assert table_row_count(tall_panel) == 14
     assert table_row_count(tall_panel) > 10
-    assert table_row_count(short_panel) == 4
+    assert table_row_count(short_panel) == 7
 
 
 def test_render_events_panel_shows_time_ip_and_event_markers():
@@ -1378,7 +1554,7 @@ def test_run_tui_returns_warning_exit_code_for_probe_errors(monkeypatch, capsys)
     assert "1 probes, 0 ok, 1 errors" in out
 
 
-def test_run_tui_uses_actual_console_dimensions_without_minimum_clamp(monkeypatch):
+def test_run_tui_uses_actual_console_width_and_reserves_two_rows(monkeypatch):
     results = [
         ProbeResult(1, 10.0, 200, None, "text/plain", "host"),
     ]
@@ -1421,7 +1597,16 @@ def test_run_tui_uses_actual_console_dimensions_without_minimum_clamp(monkeypatc
     )
 
     assert exit_code == 0
-    assert seen_dimensions == [(40, 12), (40, 12)]
+    assert seen_dimensions == [(40, 10), (40, 10)]
+
+
+def test_screen_layout_dimensions_reserve_two_rows_for_border():
+    class FakeConsole:
+        def __init__(self, width, height):
+            self.size = type("Size", (), {"width": width, "height": height})()
+
+    assert tui_module._screen_layout_dimensions(cast(Console, FakeConsole(80, 24))) == (80, 22)
+    assert tui_module._screen_layout_dimensions(cast(Console, FakeConsole(40, 1))) == (40, 1)
 
 
 def test_run_live_handles_ctrl_c_and_prints_summary_after_live_exit(monkeypatch):

@@ -74,14 +74,14 @@ def run(cfg: Config, probe_stream_fn=probe_stream) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="zazaki-ping")
+    parser = argparse.ArgumentParser(prog="zazaki_ping")
     parser.add_argument("url")
     parser.add_argument("--count", type=positive_int, default=4)
     parser.add_argument("--interval", type=positive_float, default=1.0)
     parser.add_argument("--timeout", type=positive_float, default=5.0)
     parser.add_argument("--method", default="HEAD")
     parser.add_argument(
-        "--output", choices=["plain", "json", "tui", "live"], default="plain"
+        "--output", choices=["plain", "json", "tui", "live"], default="tui"
     )
     parser.add_argument("--warn-threshold", type=positive_float)
     parser.add_argument("--crit-threshold", type=positive_float)

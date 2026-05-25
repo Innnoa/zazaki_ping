@@ -120,19 +120,69 @@ def event_compact_text(
     return Text(truncate_line(" ".join(parts), width), style=live_level_style(level))
 
 
-def render_events_panel(cfg: Config, state, height: int, classify_result=None, truncate_line=None) -> Panel:
+def event_narrow_text(
+    events: list[ProbeResult],
+    index: int,
+    cfg: Config,
+    width: int,
+    classify_result,
+    truncate_line,
+) -> Text:
+    result = events[index]
+    level = classify_result(result, cfg)
+    fields = result_display_fields(result)
+    parts = [f"[{result.seq}]", fields["status"], fields["latency"]]
+    marker_labels = [label for label, _ in event_markers(events, index, cfg)]
+    if marker_labels:
+        parts.append("/".join(marker_labels))
+    return Text(truncate_line(" ".join(parts), width), style=live_level_style(level))
+
+
+def _render_event_lines_panel(
+    events: list[ProbeResult],
+    cfg: Config,
+    height: int,
+    width: int,
+    classify_result,
+    truncate_line,
+    line_builder,
+) -> Panel:
+    lines: list[Text] = []
+    line_width = max(1, width - 4)
+    visible_events = events[-max(1, height - 2) :]
+    for index, _result in enumerate(visible_events):
+        lines.append(line_builder(visible_events, index, cfg, line_width, classify_result, truncate_line))
+    if not lines:
+        lines = [Text("waiting for events", style=CATPPUCCIN_MOCHA["subtext1"])]
+    return Panel(Group(*lines), title="Recent Events", border_style=CATPPUCCIN_MOCHA["blue"])
+
+
+def render_events_panel(cfg: Config, state, height: int, width: int = 80, classify_result=None, truncate_line=None) -> Panel:
     classify_result = classify_result or _default_classify_result
     truncate_line = truncate_line or _default_truncate_line
     recent_events = list(state.events)
 
-    if height <= 4:
-        lines: list[Text] = []
-        visible_events = recent_events[-max(1, height - 2) :]
-        for index, _result in enumerate(visible_events):
-            lines.append(event_compact_text(visible_events, index, cfg, width=80, classify_result=classify_result, truncate_line=truncate_line))
-        if not lines:
-            lines = [Text("waiting for events", style=CATPPUCCIN_MOCHA["subtext1"])]
-        return Panel(Group(*lines), title="Recent Events", border_style=CATPPUCCIN_MOCHA["blue"])
+    if width < 48:
+        return _render_event_lines_panel(
+            recent_events,
+            cfg,
+            height,
+            width,
+            classify_result,
+            truncate_line,
+            event_narrow_text,
+        )
+
+    if height <= 7 or width < 72:
+        return _render_event_lines_panel(
+            recent_events,
+            cfg,
+            height,
+            width,
+            classify_result,
+            truncate_line,
+            event_compact_text,
+        )
 
     table = Table(expand=True)
     table.add_column("Seq", width=4, no_wrap=True)
@@ -142,7 +192,8 @@ def render_events_panel(cfg: Config, state, height: int, classify_result=None, t
     table.add_column("Latency", justify="right", width=10, no_wrap=True)
     table.add_column("Mark", width=14, overflow="ellipsis", no_wrap=True)
 
-    row_budget = max(1, height - 4)
+    # Table mode needs 6 total rows for outer border, header, divider, and table footer.
+    row_budget = max(1, height - 6)
     visible_events = recent_events[-row_budget:]
     for index, result in enumerate(visible_events):
         table.add_row(*event_table_cells(result, visible_events, index, cfg))

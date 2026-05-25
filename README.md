@@ -23,6 +23,14 @@ From the project root:
 python3 -m pip install -e .
 ```
 
+This installs the CLI command:
+
+```bash
+zazaki_ping --help
+```
+
+If you want the command available outside the repo on your machine, install it into a virtual environment and add that environment to your shell workflow, or install it with your preferred user-level Python tool.
+
 If you do not want to install it yet, you can run it directly with:
 
 ```bash
@@ -31,27 +39,22 @@ PYTHONPATH=src python3 -m zazaki_ping --help
 
 ## Quick Start
 
-Probe an HTTP target in plain mode:
+Launch the default TUI dashboard for an HTTP target:
 
 ```bash
-PYTHONPATH=src python3 -m zazaki_ping https://example.com
+zazaki_ping https://example.com
 ```
 
-Example output:
+Explicit plain output:
 
-```text
-[1] 20:00:01 120.452ms 200 example.com
-[2] 20:00:02 118.901ms 200 example.com
-[3] 20:00:03 119.774ms 200 example.com
-[4] 20:00:04 121.303ms 200 example.com
-4 probes, 4 ok, 0 errors
-Latency (ms): min 118.901 mean 120.108 max 121.303
+```bash
+zazaki_ping --output plain https://example.com
 ```
 
 Probe a TCP target:
 
 ```bash
-PYTHONPATH=src python3 -m zazaki_ping tcp://example.com:80
+zazaki_ping tcp://example.com:80
 ```
 
 ## Output Modes
@@ -65,6 +68,8 @@ PYTHONPATH=src python3 -m zazaki_ping --output plain --count 5 https://example.c
 ```
 
 Plain mode shows a compact line per probe and a final summary.
+
+If you do not pass `--output`, the CLI now defaults to `tui`.
 
 ### JSON
 
@@ -90,7 +95,7 @@ Streaming terminal dashboard without switching into a full-screen TUI:
 PYTHONPATH=src python3 -m zazaki_ping --output live https://example.com
 ```
 
-By default, the CLI sends `4` probes unless you override `--count`.
+The CLI sends `4` probes by default unless you override `--count`.
 
 For a short live run:
 
@@ -113,7 +118,7 @@ Live full-screen dashboard with:
 PYTHONPATH=src python3 -m zazaki_ping --output tui https://example.com
 ```
 
-By default, the CLI sends `4` probes unless you override `--count`.
+The CLI sends `4` probes by default unless you override `--count`.
 
 For a short demo run:
 

@@ -193,6 +193,14 @@ def test_build_parser_accepts_tui_output():
     assert args.refresh_rate == 8.0
 
 
+def test_build_parser_defaults_to_tui_output():
+    parser = cli.build_parser()
+
+    args = parser.parse_args(["http://127.0.0.1"])
+
+    assert args.output == "tui"
+
+
 def test_build_parser_accepts_live_output():
     parser = cli.build_parser()
 
@@ -271,6 +279,21 @@ def test_main_tui_mode_uses_default_count_of_four(monkeypatch):
     assert exit_code == 0
     assert captured["cfg"].output == "tui"
     assert captured["cfg"].count == 4
+
+
+def test_main_defaults_to_tui_mode(monkeypatch):
+    captured = {}
+
+    def fake_run(cfg, probe_stream_fn=None):
+        captured["cfg"] = cfg
+        return 0
+
+    monkeypatch.setattr(cli, "run", fake_run)
+
+    exit_code = cli.main(["https://example.com"])
+
+    assert exit_code == 0
+    assert captured["cfg"].output == "tui"
 
 
 def test_main_builds_live_config(monkeypatch):

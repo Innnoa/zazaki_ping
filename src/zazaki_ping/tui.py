@@ -75,24 +75,30 @@ def format_final_summary(cfg: Config, state: TuiState) -> str:
 
 def build_layout(cfg: Config, state: TuiState, width: int, height: int) -> Layout:
     height = max(1, height)
-    if height >= 24:
-        summary_height = 7
-        events_height = 8
+    if height >= 22:
+        summary_height = 4
+        events_height = 13
+        events_render_height = 13
     elif height >= 18:
-        summary_height = 7
-        events_height = 6
+        summary_height = 4
+        events_height = 10
+        events_render_height = 10
     elif height >= 12:
         summary_height = 3
         events_height = 4
+        events_render_height = events_height
     elif height >= 10:
         summary_height = 3
         events_height = 3
+        events_render_height = events_height
     elif height >= 6:
         summary_height = 3
         events_height = 2
+        events_render_height = events_height
     else:
         summary_height = max(1, height // 3)
         events_height = 1
+        events_render_height = events_height
 
     max_summary_height = max(1, height - 2)
     summary_height = min(summary_height, max_summary_height)
@@ -107,7 +113,8 @@ def build_layout(cfg: Config, state: TuiState, width: int, height: int) -> Layou
             render_events_panel(
                 cfg,
                 state,
-                height=events_height,
+                height=events_render_height,
+                width=width,
                 classify_result=classify_result,
                 truncate_line=_truncate_line,
             ),
@@ -273,21 +280,26 @@ def determine_exit_code(state: TuiState) -> int:
     return 0
 
 
+def _screen_layout_dimensions(console: Console) -> tuple[int, int]:
+    width = max(1, console.size.width)
+    # Keep two safety rows for screen-mode terminals that clip the final border.
+    height = max(1, console.size.height - 2)
+    return width, height
+
+
 def run_tui(cfg: Config, probe_stream_fn=probe_stream) -> int:
     console = Console()
     state = TuiState(max_history=120, max_events=200)
 
     try:
         with Live(console=console, screen=True, refresh_per_second=cfg.refresh_rate) as live:
-            width = max(1, console.size.width)
-            height = max(1, console.size.height)
+            width, height = _screen_layout_dimensions(console)
             live.update(build_layout(cfg, state, width=width, height=height))
 
             for result in probe_stream_fn(cfg):
                 state.add_result(result, cfg=cfg)
 
-                width = max(1, console.size.width)
-                height = max(1, console.size.height)
+                width, height = _screen_layout_dimensions(console)
                 live.update(build_layout(cfg, state, width=width, height=height))
     except KeyboardInterrupt:
         pass

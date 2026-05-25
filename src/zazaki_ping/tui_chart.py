@@ -71,7 +71,41 @@ def render_chart_panel(cfg, state, width: int, height: int, classify_result=None
     classify_result = classify_result or _default_classify_result
     results = list(state.history)
     body = Group()
-    plot_height = max(1, height - 4)
+    sample_width = 2
+    plot_height = max(1, height - 2)
+    mid_row_index = plot_height // 2
+
+    def make_axis_labels(min_value: float, max_value: float) -> list[Text]:
+        if plot_height <= 1:
+            values = {0: f"max {max_value:.1f}ms"}
+        else:
+            values = {
+                0: f"max {max_value:.1f}ms",
+                mid_row_index: f"mid {(min_value + max_value) / 2:.1f}ms",
+                plot_height - 1: f"min {min_value:.1f}ms",
+            }
+        label_width = max(len(value) for value in values.values())
+        labels = [Text(" " * label_width, style=CATPPUCCIN_MOCHA["subtext1"]) for _ in range(plot_height)]
+        styles = {
+            0: CATPPUCCIN_MOCHA["mauve"],
+            mid_row_index: CATPPUCCIN_MOCHA["lavender"],
+            plot_height - 1: CATPPUCCIN_MOCHA["subtext1"],
+        }
+        for row_index, value in values.items():
+            labels[row_index] = Text(value.rjust(label_width), style=styles.get(row_index, CATPPUCCIN_MOCHA["subtext1"]))
+        return labels
+
+    successful_history = [result.latency_ms for result in results if result.error is None]
+    label_width = 0
+    if successful_history:
+        label_width = max(
+            len(f"max {max(successful_history):.1f}ms"),
+            len(f"mid {(min(successful_history) + max(successful_history)) / 2:.1f}ms"),
+            len(f"min {min(successful_history):.1f}ms"),
+        ) + 2
+
+    chart_width = max(1, width - 6 - label_width)
+    visible_results = results[-max(1, chart_width // sample_width) :]
 
     if not results:
         lines = [Text("waiting for samples", style=CATPPUCCIN_MOCHA["subtext1"])]
@@ -84,44 +118,45 @@ def render_chart_panel(cfg, state, width: int, height: int, classify_result=None
         if successful:
             min_v = min(successful)
             max_v = max(successful)
-            mid_v = (min_v + max_v) / 2
-            for result in results[-max(1, width - 10) :]:
+            axis_labels = make_axis_labels(min_v, max_v)
+            for result in visible_results:
                 level = classify_result(result, cfg)
                 if level == "error":
                     for row_index, row in enumerate(plot_rows):
-                        char = "x" if row_index == plot_height - 1 else " "
-                        row.append(char, style=CATPPUCCIN_MOCHA["red"])
+                        marker = (("x") + (" " * (sample_width - 1))) if row_index == plot_height - 1 else (" " * sample_width)
+                        row.append(marker, style=CATPPUCCIN_MOCHA["red"])
                 else:
                     if max_v == min_v:
                         bar_height = plot_height
                     else:
                         bar_height = 1 + round(((result.latency_ms - min_v) / (max_v - min_v)) * (plot_height - 1))
 
-                    style = {
-                        "crit": CATPPUCCIN_MOCHA["red"],
-                        "warn": CATPPUCCIN_MOCHA["yellow"],
-                        "ok": CATPPUCCIN_MOCHA["green"],
-                    }[level]
                     for row_index, row in enumerate(plot_rows):
                         filled = plot_height - row_index <= bar_height
-                        row.append("█" if filled else " ", style=style)
+                        style = _live_chart_gradient_style(level, row_index, plot_height)
+                        bar = (("█") + (" " * (sample_width - 1))) if filled else (" " * sample_width)
+                        row.append(bar, style=style)
 
-            lines = [Text(f"max {max_v:.1f}ms", style=CATPPUCCIN_MOCHA["mauve"])]
-            if plot_height >= 3:
-                lines.append(Text(f"mid {mid_v:.1f}ms", style=CATPPUCCIN_MOCHA["lavender"]))
-            lines.extend(plot_rows)
-            lines.append(Text(f"min {min_v:.1f}ms", style=CATPPUCCIN_MOCHA["subtext1"]))
+            lines = []
+            for row_index, row in enumerate(plot_rows):
+                labeled_row = Text()
+                labeled_row.append_text(axis_labels[row_index])
+                labeled_row.append(" |", style=CATPPUCCIN_MOCHA["subtext1"])
+                labeled_row.append_text(row)
+                lines.append(labeled_row)
         else:
-            for result in results[-max(1, width - 10) :]:
+            prefix = " " * label_width
+            for result in visible_results:
                 for row_index, row in enumerate(plot_rows):
-                    char = "x" if row_index == plot_height - 1 else " "
-                    row.append(char, style=CATPPUCCIN_MOCHA["red"])
-            lines = [Text("errors only", style=CATPPUCCIN_MOCHA["red"])]
-            lines.extend(plot_rows)
-            lines.append(Text("no successful probes", style=CATPPUCCIN_MOCHA["subtext1"]))
+                    marker = (("x") + (" " * (sample_width - 1))) if row_index == plot_height - 1 else (" " * sample_width)
+                    row.append(marker, style=CATPPUCCIN_MOCHA["red"])
+            lines = [Text(prefix + "errors only", style=CATPPUCCIN_MOCHA["red"])]
+            lines.extend(Text(prefix) + row for row in plot_rows[:-1])
+            if plot_rows:
+                lines.append(Text(prefix) + plot_rows[-1])
         body = Group(*lines)
 
-    return Panel.fit(body, title="Latency Chart", border_style=CATPPUCCIN_MOCHA["mauve"])
+    return Panel(body, title="Latency Chart", border_style=CATPPUCCIN_MOCHA["mauve"], width=width)
 
 
 def render_live_chart(cfg, state, width: int, height: int, classify_result=None) -> Panel:
