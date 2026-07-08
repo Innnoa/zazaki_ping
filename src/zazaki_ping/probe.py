@@ -43,6 +43,67 @@ def probe_stream(cfg: Config):
             time.sleep(cfg.interval)
 
 
+def _probe_http(cfg: Config, seq: int) -> ProbeResult:
+    from urllib.request import Request
+    from urllib.error import HTTPError
+
+    parsed = urlparse(cfg.url)
+    host = parsed.hostname
+    if not host:
+        return ProbeResult(
+            seq=seq,
+            latency_ms=0.0,
+            status_code=None,
+            error="InvalidHTTPUrl",
+            content_type=None,
+            host=None,
+        )
+    request = Request(cfg.url, method=cfg.method)
+    event_time = time.time()
+    ip_address = _resolve_ip_address(host)
+    started = time.perf_counter()
+    try:
+        opener = _no_redirect_opener()
+        with opener.open(request, timeout=cfg.timeout) as response:
+            latency_ms = (time.perf_counter() - started) * 1000
+            content_type = response.headers.get_content_type()
+            return ProbeResult(
+                seq=seq,
+                latency_ms=latency_ms,
+                status_code=response.status,
+                error=None,
+                content_type=content_type,
+                host=host,
+                event_time=event_time,
+                ip_address=ip_address,
+            )
+    except HTTPError as exc:
+        latency_ms = (time.perf_counter() - started) * 1000
+        content_type = exc.headers.get_content_type()
+        return ProbeResult(
+            seq=seq,
+            latency_ms=latency_ms,
+            status_code=exc.code,
+            error=None,
+            content_type=content_type,
+            host=host,
+            event_time=event_time,
+            ip_address=ip_address,
+        )
+    except OSError as exc:
+        latency_ms = (time.perf_counter() - started) * 1000
+        return ProbeResult(
+            seq=seq,
+            latency_ms=latency_ms,
+            status_code=None,
+            error=exc.__class__.__name__,
+            content_type=None,
+            host=host,
+            event_time=event_time,
+            ip_address=ip_address,
+        )
+
+
 def _probe_tcp(
     cfg: Config, seq: int, host: str | None, port: int | None
 ) -> ProbeResult:
@@ -59,7 +120,6 @@ def _probe_tcp(
             event_time=event_time,
             ip_address=None,
         )
-
     started = time.perf_counter()
     try:
         with socket.create_connection((host, port), timeout=cfg.timeout):
@@ -88,37 +148,17 @@ def _probe_tcp(
         )
 
 
-def _probe_http(cfg: Config, seq: int) -> ProbeResult:
-    from urllib.request import Request, urlopen
+_no_redirect_opener_cache = None
 
-    request = Request(cfg.url, method=cfg.method)
-    host = urlparse(cfg.url).hostname
-    event_time = time.time()
-    ip_address = _resolve_ip_address(host)
-    started = time.perf_counter()
-    try:
-        with urlopen(request, timeout=cfg.timeout) as response:
-            latency_ms = (time.perf_counter() - started) * 1000
-            content_type = response.headers.get_content_type()
-            return ProbeResult(
-                seq=seq,
-                latency_ms=latency_ms,
-                status_code=response.status,
-                error=None,
-                content_type=content_type,
-                host=host,
-                event_time=event_time,
-                ip_address=ip_address,
-            )
-    except OSError as exc:
-        latency_ms = (time.perf_counter() - started) * 1000
-        return ProbeResult(
-            seq=seq,
-            latency_ms=latency_ms,
-            status_code=None,
-            error=exc.__class__.__name__,
-            content_type=None,
-            host=host,
-            event_time=event_time,
-            ip_address=ip_address,
-        )
+
+def _no_redirect_opener():
+    global _no_redirect_opener_cache
+    if _no_redirect_opener_cache is None:
+        from urllib.request import HTTPRedirectHandler, build_opener
+
+        class _NoRedirectHandler(HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+
+        _no_redirect_opener_cache = build_opener(_NoRedirectHandler)
+    return _no_redirect_opener_cache

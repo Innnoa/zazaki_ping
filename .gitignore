@@ -27,3 +27,4 @@ htmlcov/
 
 ## OS/editor noise
 .DS_Store
+outputs/
